@@ -1,0 +1,137 @@
+{
+  "location": {
+    "lat": 28.6139,
+    "lon": 77.209,
+    "radius": 2000
+  },
+  "scoring": {
+    "composite_score": 72.4,
+    "rating": "Good 🟢",
+    "sub_scores": {
+      "roads": 78.2,
+      "competitors": 63.5,
+      "weather": 70.0,
+      "population": 76.0
+    },
+    "weights_used": {
+      "roads": 0.25,
+      "competitors": 0.25,
+      "weather": 0.2,
+      "population": 0.3
+    }
+  },
+  "results": {
+    "roads": {
+      "road_score_m": 12345.6,
+      "road_score_km": 12.35,
+      "rating": "Good 🟢      (well connected area)",
+      "total_segments": 1200,
+      "total_nodes": 980,
+      "intersections": 210,
+      "dead_ends": 95,
+      "oneway_segments": 120,
+      "twoway_segments": 1080,
+      "named_roads": ["Example Road 1", "Example Road 2"],
+      "landmarks": [
+        {
+          "label": "🏥 Hospital",
+          "name": "Example Hospital",
+          "lat": 28.616,
+          "lon": 77.215,
+          "distance_m": 850,
+          "note": "road"
+        }
+      ],
+      "roads_geojson": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [77.2075, 28.6127],
+                [77.2091, 28.6132],
+                [77.2104, 28.6143]
+              ]
+            },
+            "properties": {
+              "highway": "primary",
+              "name": "Demo Primary Road"
+            }
+          }
+        ]
+      }
+    },
+    "competitors": {
+      "total_count": 3,
+      "named_count": 3,
+      "unnamed_count": 0,
+      "competition_level": "Low 🟢       — good opportunity",
+      "category_breakdown": {
+        "restaurant": 3
+      },
+      "competitors": [
+        {
+          "name": "Demo Competitor 1",
+          "category": "restaurant",
+          "address": "Demo address",
+          "lat": 28.6152,
+          "lon": 77.2086,
+          "rating": 4.2,
+          "source": "osm"
+        }
+      ],
+      "named_list": ["Demo Competitor 1"],
+      "business_type": "restaurant",
+      "source": "osm",
+      "spatial": {
+        "hotspots": [],
+        "coldspots": []
+      }
+    },
+    "weather": {
+      "start_date": "2026-03-01",
+      "end_date": "2026-03-31",
+      "avg_temp": 26.4,
+      "max_temp": 34.1,
+      "min_temp": 18.2,
+      "total_rain": 12.5,
+      "avg_us_aqi": 95,
+      "aqi_label": "Moderate 🟡"
+    },
+    "population": {
+      "population": 45000,
+      "level": "Moderate 🟡 — Semi-urban",
+      "radius_m": 500,
+      "source": "worldpop_api"
+    },
+    "land_use": {
+      "zones": {
+        "commercial": 12,
+        "residential": 6
+      },
+      "dominant_zone": "commercial",
+      "commercial_friendly": true
+    },
+    "flood_risk": {
+      "flood_risk": "Low 🟢",
+      "elevation_m": 220
+    },
+    "isochrones": {
+      "source": "approximate",
+      "isochrones": [
+        { "minutes": 10, "radius_m": 3333, "area_km2": 34.9, "geojson": null, "approximation": true },
+        { "minutes": 20, "radius_m": 6667, "area_km2": 139.6, "geojson": null, "approximation": true },
+        { "minutes": 30, "radius_m": 10000, "area_km2": 314.2, "geojson": null, "approximation": true }
+      ]
+    }
+  },
+  "errors": {},
+  "elapsed_s": 1.23,
+  "config": {
+    "competitor_source": "osm",
+    "business_type": "restaurant"
+  }
+}
+
