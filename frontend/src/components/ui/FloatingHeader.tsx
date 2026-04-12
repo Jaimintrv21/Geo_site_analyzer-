@@ -27,18 +27,18 @@ import { autocompleteLocation } from '../../services/api'
 
 // All available categories (preset pool the user can pick from)
 const ALL_CATEGORIES: { label: string; icon: typeof Store }[] = [
-  { label: 'restaurant',      icon: Store      },
-  { label: 'supermarket',   icon: Building2  },
-  { label: 'ev_stations', icon: Zap        },
-  { label: 'telecom_towers',     icon: Radio      },
-  { label: 'pharmacy',   icon: Sun        },
-  { label: 'hardware',  icon: Factory    },
-  { label: 'hotel',  icon: Heart      },
-  { label: 'hospital',   icon: GraduationCap },
-  { label: 'bank',     icon: Flame      },
+  { label: 'restaurant', icon: Store },
+  { label: 'supermarket', icon: Building2 },
+  { label: 'ev_stations', icon: Zap },
+  { label: 'telecom_towers', icon: Radio },
+  { label: 'pharmacy', icon: Sun },
+  { label: 'hardware', icon: Factory },
+  { label: 'hotel', icon: Heart },
+  { label: 'hospital', icon: GraduationCap },
+  { label: 'bank', icon: Flame },
 ]
 
-const HEADER_LEFT_OPEN   = 'lg:left-[calc(4.5rem+min(92vw,360px)+1rem)]'
+const HEADER_LEFT_OPEN = 'lg:left-[calc(4.5rem+min(92vw,360px)+1rem)]'
 const HEADER_LEFT_CLOSED = 'lg:left-[6rem]'
 
 const PILL_SURFACE: CSSProperties = {
@@ -49,59 +49,66 @@ const PILL_SURFACE: CSSProperties = {
   WebkitBackdropFilter: 'blur(24px)',
 }
 
-const CATEGORY_CONFIG: { label: string; icon: typeof Store }[] = [
-  { label: 'restaurant',      icon: Store      },
-  { label: 'supermarket',   icon: Building2  },
-  { label: 'ev_stations', icon: Zap        },
-  { label: 'telecom_towers',     icon: Radio      },
-  { label: 'pharmacy',   icon: Sun        },
+const CATEGORY_CONFIG: { key: string; label: string; icon: typeof Store }[] = [
+  { key: 'restaurant', label: 'Restaurant', icon: Store },
+  { key: 'supermarket', label: 'Supermarket', icon: Building2 },
+  { key: 'ev_stations', label: 'EV Stations', icon: Zap },
+  { key: 'pharmacy', label: 'Pharmacy', icon: Sun },
+  { key: 'telecom_towers', label: 'Telecom', icon: Radio },
 ]
 
-const MORE_CATEGORIES: { label: string; icon: typeof Store; custom?: boolean }[] = [
-  { label: 'hardware',  icon: Factory        },
-  { label: 'hotel',  icon: Heart          },
-  { label: 'hospital',   icon: GraduationCap  },
-  { label: 'bank',     icon: Flame, custom: true },
+const MORE_CATEGORIES: { key: string; label: string; icon: typeof Store; custom?: boolean }[] = [
+  { key: 'hardware', label: 'Hardware', icon: Factory },
+  { key: 'hotel', label: 'Hotel', icon: Heart },
+  { key: 'hospital', label: 'Hospital', icon: GraduationCap },
+  { key: 'bank', label: 'Bank', icon: Flame, custom: true },
+
 ]
 
-// Default active set (5 categories)
+// Default active set (5 categories — keys)
 const DEFAULT_ACTIVE = ['restaurant', 'supermarket', 'ev_stations', 'telecom_towers', 'pharmacy']
 
 // Icon pool for user-created categories
 const ICON_POOL: { label: string; icon: typeof Store }[] = [
-  { label: 'Store',    icon: Store      },
-  { label: 'Zap',      icon: Zap        },
-  { label: 'Building', icon: Building2  },
-  { label: 'Radio',    icon: Radio      },
-  { label: 'Sun',      icon: Sun        },
-  { label: 'Factory',  icon: Factory    },
-  { label: 'Heart',    icon: Heart      },
-  { label: 'Flame',    icon: Flame      },
-  { label: 'MapPin',   icon: MapPin     },
+  { label: 'Store', icon: Store },
+  { label: 'Zap', icon: Zap },
+  { label: 'Building', icon: Building2 },
+  { label: 'Radio', icon: Radio },
+  { label: 'Sun', icon: Sun },
+  { label: 'Factory', icon: Factory },
+  { label: 'Heart', icon: Heart },
+  { label: 'Flame', icon: Flame },
+  { label: 'MapPin', icon: MapPin },
 ]
 
+// Map from key → friendly display label
+const ALL_CAT_MAP: Record<string, { label: string; icon: typeof Store }> = [
+  ...CATEGORY_CONFIG,
+  ...MORE_CATEGORIES,
+].reduce((acc, c) => ({ ...acc, [c.key]: { label: c.label, icon: c.icon } }), {})
+
 export function FloatingHeader() {
-  const [userMenuOpen,     setUserMenuOpen]     = useState(false)
-  const [searchFocused,    setSearchFocused]    = useState(false)
-  const [locating,         setLocating]         = useState(false)
-  const [customizeOpen,    setCustomizeOpen]    = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [locating, setLocating] = useState(false)
+  const [customizeOpen, setCustomizeOpen] = useState(false)
   const [activeCategories, setActiveCategories] = useState<string[]>(DEFAULT_ACTIVE)
   // User-created categories (label only — shown as plain tag icon)
-  const [userCategories,   setUserCategories]   = useState<{ label: string; iconKey: string }[]>([])
+  const [userCategories, setUserCategories] = useState<{ label: string; iconKey: string }[]>([])
   // New category form
-  const [newCatName,  setNewCatName]  = useState('')
+  const [newCatName, setNewCatName] = useState('')
   const newCatIcon = 'Store'  // Hardcoded for now if not used
 
-  const category           = useDashboardStore((s) => s.activeCategory)
-  const setCategory        = useDashboardStore((s) => s.setActiveCategory)
-  const searchQuery        = useDashboardStore((s) => s.searchQuery)
-  const setSearchQuery     = useDashboardStore((s) => s.setSearchQuery)
-  const setSelectedLocation= useDashboardStore((s) => s.setSelectedLocation)
-  const openControlsPanel  = useDashboardStore((s) => s.openControlsPanel)
+  const category = useDashboardStore((s) => s.activeCategory)
+  const setCategory = useDashboardStore((s) => s.setActiveCategory)
+  const searchQuery = useDashboardStore((s) => s.searchQuery)
+  const setSearchQuery = useDashboardStore((s) => s.setSearchQuery)
+  const setSelectedLocation = useDashboardStore((s) => s.setSelectedLocation)
+  const openControlsPanel = useDashboardStore((s) => s.openControlsPanel)
   const activeSidebarPanel = useDashboardStore((s) => s.activePanel)
   const insightsDockHidden = useDashboardStore((s) => s.insightsDockHidden)
-  const user               = useDashboardStore((s) => s.user)
-  const logout             = useDashboardStore((s) => s.logout)
+  const user = useDashboardStore((s) => s.user)
+  const logout = useDashboardStore((s) => s.logout)
 
   const [suggestions, setSuggestions] = useState<any[]>([])
   const [debouncedQuery, setDebouncedQuery] = useState(searchQuery)
@@ -119,8 +126,8 @@ export function FloatingHeader() {
     autocompleteLocation(debouncedQuery).then(res => setSuggestions(res.slice(0, 5)))
   }, [debouncedQuery])
 
-  const navigate    = useNavigate()
-  const location    = useLocation()
+  const navigate = useNavigate()
+  const location = useLocation()
   const isDashboard = location.pathname === '/'
 
   const headerLeftClass = insightsDockHidden
@@ -129,13 +136,13 @@ export function FloatingHeader() {
       ? HEADER_LEFT_OPEN
       : HEADER_LEFT_CLOSED
 
-  const userRef        = useRef<HTMLDivElement>(null)
-  const searchRef      = useRef<HTMLDivElement>(null)
+  const userRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLDivElement>(null)
   const scrollTrackRef = useRef<HTMLDivElement>(null)
   const { toast } = useToast()
 
   // Scroll shadow state
-  const [canScrollLeft,  setCanScrollLeft]  = useState(false)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
 
   // Recompute scroll edges
@@ -146,22 +153,24 @@ export function FloatingHeader() {
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
   }
 
-  // Full pool = preset + user-created
+  // Full pool = preset + user-created (using key-based lookup)
   const allPool = [
-    ...ALL_CATEGORIES,
+    ...CATEGORY_CONFIG,
+    ...MORE_CATEGORIES,
     ...userCategories.map(({ label, iconKey }) => ({
-      label,
+      key: label,
+      label: label,
       icon: ICON_POOL.find((p) => p.label === iconKey)?.icon ?? Store,
     })),
   ]
 
-  // Displayed categories (user-selected active set), preserving order they were added
-  const visibleCategories = allPool.filter((c) => activeCategories.includes(c.label))
+  // Only show the 5 fixed visible categories (+ any user-added ones)
+  const visibleCategories = allPool.filter((c) => activeCategories.includes(c.key))
 
   // Add user-created category
   const handleAddCustomCategory = () => {
     const name = newCatName.trim()
-    if (!name || allPool.some((c) => c.label.toLowerCase() === name.toLowerCase())) return
+    if (!name || allPool.some((c) => c.key.toLowerCase() === name.toLowerCase())) return
     setUserCategories((prev) => [...prev, { label: name, iconKey: newCatIcon }])
     setActiveCategories((prev) => [...prev, name])
     setCategory(name)
@@ -173,7 +182,7 @@ export function FloatingHeader() {
   useEffect(() => {
     const close = (e: MouseEvent) => {
       const t = e.target as Node
-      if (userRef.current   && !userRef.current.contains(t))   setUserMenuOpen(false)
+      if (userRef.current && !userRef.current.contains(t)) setUserMenuOpen(false)
       if (searchRef.current && !searchRef.current.contains(t)) setSearchFocused(false)
     }
     document.addEventListener('mousedown', close)
@@ -267,24 +276,24 @@ export function FloatingHeader() {
                       </button>
                     </div>
 
-                    {/* ── Category grid ──────────────────────────────── */}
+                    {/* ── Category toggle grid ──────────────────────────── */}
                     <p className="mb-2 text-[10px] font-bold uppercase tracking-widest" style={{ color: '#748D92' }}>Categories</p>
                     <div className="grid grid-cols-3 gap-2">
-                      {allPool.map(({ label, icon: Icon }) => {
-                        const on = activeCategories.includes(label)
-                        const isUser = userCategories.some((u) => u.label === label)
+                      {allPool.map(({ key, label, icon: Icon }) => {
+                        const on = activeCategories.includes(key)
+                        const isUser = userCategories.some((u) => u.label === key)
                         return (
                           <motion.button
-                            key={label}
+                            key={key}
                             type="button"
                             whileHover={{ scale: 1.04 }}
                             whileTap={{ scale: 0.95 }}
                             onClick={() => {
                               setActiveCategories((prev) =>
-                                on ? prev.filter((c) => c !== label) : [...prev, label]
+                                on ? prev.filter((c) => c !== key) : [...prev, key]
                               )
-                              if (on && category === label) {
-                                const remaining = activeCategories.filter((c) => c !== label)
+                              if (on && category === key) {
+                                const remaining = activeCategories.filter((c) => c !== key)
                                 if (remaining.length > 0) setCategory(remaining[0])
                               }
                             }}
@@ -315,9 +324,9 @@ export function FloatingHeader() {
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  setUserCategories((p) => p.filter((u) => u.label !== label))
-                                  setActiveCategories((p) => p.filter((c) => c !== label))
-                                  if (category === label) setCategory(activeCategories.filter((c) => c !== label)[0] ?? 'Retail')
+                                  setUserCategories((p) => p.filter((u) => u.label !== key))
+                                  setActiveCategories((p) => p.filter((c) => c !== key))
+                                  if (category === key) setCategory(activeCategories.filter((c) => c !== key)[0] ?? 'restaurant')
                                 }}
                                 className="absolute left-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full hover:bg-red-500/20"
                                 style={{ color: '#748D92' }}
@@ -358,29 +367,33 @@ export function FloatingHeader() {
 
             {/* ── Pill 1: Search (no extra wrapper layer) ──────────── */}
             <div className="pointer-events-auto relative shrink-0" ref={searchRef}>
+              {/* ── DARK Search pill ─────────────────────────────── */}
               <motion.div
                 animate={{
                   width: searchFocused ? 360 : (searchQuery.length > 0 ? 340 : 220),
                   boxShadow: searchFocused
-                    ? '0 0 0 3px rgba(18,78,102,0.25), 0 0 24px rgba(18,78,102,0.15)'
-                    : '0 0 0 0px transparent',
+                    ? '0 0 0 2px rgba(34,211,238,0.35), 0 0 24px rgba(34,211,238,0.12)'
+                    : '0 8px 32px rgba(0,0,0,0.5)',
                 }}
                 transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
                 className="flex h-12 items-center gap-2.5 rounded-full px-3.5"
                 style={{
-                  background: searchFocused ? 'rgba(255,255,255,0.98)' : 'rgba(255,255,255,0.85)',
-                  border: searchFocused ? '1px solid rgba(18,78,102,0.6)' : '1px solid rgba(0,0,0,0.1)',
-                  backdropFilter: 'blur(20px)',
-                  WebkitBackdropFilter: 'blur(20px)',
-                  color: 'black'
+                  background: searchFocused
+                    ? 'rgba(12,18,26,0.98)'
+                    : 'rgba(18,24,32,0.92)',
+                  border: searchFocused
+                    ? '1px solid rgba(34,211,238,0.55)'
+                    : '1px solid rgba(255,255,255,0.10)',
+                  backdropFilter: 'blur(24px)',
+                  WebkitBackdropFilter: 'blur(24px)',
                 }}
               >
-                <Search className="h-4 w-4 shrink-0 text-gray-500" />
+                <Search className={`h-4 w-4 shrink-0 transition-colors duration-200 ${searchFocused ? 'text-[#22d3ee]' : 'text-[#748D92]'}`} />
                 <input
                   value={searchQuery}
                   onFocus={() => setSearchFocused(true)}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-black outline-none placeholder:text-gray-500"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-[#D3D9D4] outline-none placeholder:text-[#748D92]"
                   placeholder="Search location…"
                 />
                 <AnimatePresence>
@@ -392,10 +405,10 @@ export function FloatingHeader() {
                       transition={{ duration: 0.1 }}
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-                      style={{ background: 'rgba(0,0,0,0.05)' }}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                      style={{ background: 'rgba(255,255,255,0.08)' }}
                     >
-                      <X className="h-2.5 w-2.5 text-black" />
+                      <X className="h-2.5 w-2.5 text-[#748D92]" />
                     </motion.button>
                   )}
                 </AnimatePresence>
@@ -405,8 +418,8 @@ export function FloatingHeader() {
                   whileHover={{ scale: 1.15 }}
                   whileTap={{ scale: 0.9 }}
                   title="Use my current location"
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: 'rgba(255,255,255,0.07)' }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors"
+                  style={{ background: locating ? 'rgba(34,211,238,0.15)' : 'rgba(255,255,255,0.06)' }}
                 >
                   <motion.div
                     animate={locating ? { rotate: 360 } : { rotate: 0 }}
@@ -417,7 +430,7 @@ export function FloatingHeader() {
                 </motion.button>
               </motion.div>
 
-              {/* Suggestions dropdown */}
+              {/* DARK suggestions dropdown */}
               <AnimatePresence>
                 {searchFocused && searchQuery.length > 0 && filteredSuggestions.length > 0 && (
                   <motion.div
@@ -427,9 +440,9 @@ export function FloatingHeader() {
                     transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute left-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl p-1.5"
                     style={{
-                      background: 'rgba(255,255,255,0.98)',
-                      border: '1px solid rgba(0,0,0,0.10)',
-                      boxShadow: '0 16px 48px rgba(0,0,0,0.2)',
+                      background: 'rgba(12,18,26,0.98)',
+                      border: '1px solid rgba(255,255,255,0.10)',
+                      boxShadow: '0 16px 48px rgba(0,0,0,0.7)',
                       backdropFilter: 'blur(24px)',
                     }}
                   >
@@ -443,15 +456,17 @@ export function FloatingHeader() {
                         onMouseDown={() => {
                           setSearchQuery(item.display_name)
                           if (item.lat && item.lon) {
-                            setSelectedLocation({lat: item.lat, lng: item.lon}, item.display_name)
+                            setSelectedLocation({ lat: item.lat, lng: item.lon }, item.display_name)
                             openControlsPanel()
                           }
                           setSearchFocused(false)
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[11px] font-medium text-black transition-colors hover:bg-black/5"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[11px] font-medium text-[#D3D9D4] transition-colors"
+                        onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)' }}
+                        onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
                       >
-                        <Search className="h-3 w-3 shrink-0 text-gray-500" />
-                        {item.display_name}
+                        <MapPin className="h-3 w-3 shrink-0 text-[#22d3ee]" />
+                        <span className="truncate">{item.display_name}</span>
                       </motion.button>
                     ))}
                   </motion.div>
@@ -506,22 +521,22 @@ export function FloatingHeader() {
                         className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide"
                         style={{ scrollBehavior: 'smooth' }}
                       >
-                        {visibleCategories.map(({ label, icon: Icon }) => {
-                          const isActive = category === label
+                        {visibleCategories.map(({ key, label, icon: Icon }) => {
+                          const isActive = category === key
                           return (
                             <motion.button
-                              key={label}
+                              key={key}
                               layout
-                              data-cat={label}
+                              data-cat={key}
                               type="button"
-                              onClick={() => setCategory(label)}
+                              onClick={() => setCategory(key)}
                               className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold"
                               style={{ color: isActive ? '#D3D9D4' : '#748D92' }}
                               animate={{ color: isActive ? '#D3D9D4' : '#748D92' }}
                               transition={{ duration: 0.15 }}
                               whileHover={!isActive ? { color: '#D3D9D4' } as never : {}}
                             >
-                              {/* Fluid active background — lives inside button */}
+                              {/* Fluid active background */}
                               {isActive && (
                                 <motion.span
                                   layoutId="cat-active-bg"
@@ -649,24 +664,24 @@ export function FloatingHeader() {
 
                       <div className="space-y-0.5 p-1.5">
                         {[
-                          { icon: UserIcon, label: 'Profile',     path: '/profile'  },
-                          { icon: Settings, label: 'Settings',    path: '/settings' },
-                          { icon: MapPin,   label: 'Back to map', path: '/'         },
+                          { icon: UserIcon, label: 'Profile', path: '/profile' },
+                          { icon: Settings, label: 'Settings', path: '/settings' },
+                          { icon: MapPin, label: 'Back to map', path: '/' },
                         ].filter(({ label }) => !(isDashboard && label === 'Back to map'))
-                         .map(({ icon: Icon, label, path }) => (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() => { setUserMenuOpen(false); navigate(path) }}
-                            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[11px] font-semibold text-[#D3D9D4] transition-colors hover:bg-white/6"
-                            style={{ color: '#D3D9D4' }}
-                            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)' }}
-                            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
-                          >
-                            <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: '#748D92' }} />
-                            {label}
-                          </button>
-                        ))}
+                          .map(({ icon: Icon, label, path }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() => { setUserMenuOpen(false); navigate(path) }}
+                              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[11px] font-semibold text-[#D3D9D4] transition-colors hover:bg-white/6"
+                              style={{ color: '#D3D9D4' }}
+                              onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)' }}
+                              onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
+                            >
+                              <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: '#748D92' }} />
+                              {label}
+                            </button>
+                          ))}
                       </div>
 
                       <div className="mx-3 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />
@@ -782,24 +797,24 @@ export function FloatingHeader() {
 
                       <div className="space-y-0.5 p-1.5">
                         {[
-                          { icon: UserIcon, label: 'Profile',     path: '/profile'  },
-                          { icon: Settings, label: 'Settings',    path: '/settings' },
-                          { icon: MapPin,   label: 'Back to map', path: '/'         },
+                          { icon: UserIcon, label: 'Profile', path: '/profile' },
+                          { icon: Settings, label: 'Settings', path: '/settings' },
+                          { icon: MapPin, label: 'Back to map', path: '/' },
                         ].filter(({ label }) => !(isDashboard && label === 'Back to map'))
-                         .map(({ icon: Icon, label, path }) => (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() => { setUserMenuOpen(false); navigate(path) }}
-                            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[11px] font-semibold text-[#D3D9D4] transition-colors hover:bg-white/6"
-                            style={{ color: '#D3D9D4' }}
-                            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)' }}
-                            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
-                          >
-                            <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: '#748D92' }} />
-                            {label}
-                          </button>
-                        ))}
+                          .map(({ icon: Icon, label, path }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() => { setUserMenuOpen(false); navigate(path) }}
+                              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[11px] font-semibold text-[#D3D9D4] transition-colors hover:bg-white/6"
+                              style={{ color: '#D3D9D4' }}
+                              onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)' }}
+                              onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
+                            >
+                              <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: '#748D92' }} />
+                              {label}
+                            </button>
+                          ))}
                       </div>
 
                       <div className="mx-3 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />

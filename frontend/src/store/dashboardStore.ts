@@ -2,6 +2,11 @@ import { create } from 'zustand'
 import type { Coordinates, HistoryLocation, NearbyItem, ScoreResponse } from '../types/geo'
 import type { MapStyleId } from '../constants/mapStyles'
 import { mapStyleToUiTheme, uiThemeToMapStyle, type UiTheme } from '../theme/uiTheme'
+import {
+  clearAuth,
+  getStoredUser,
+  getStoredToken,
+} from '../services/authService'
 
 const MAP_STYLE_STORAGE_KEY = 'geo-dashboard-map-style'
 
@@ -179,12 +184,25 @@ export const useDashboardStore = create<DashboardState>((set) => ({
   insightsError: null,
   mapStyle: readPersistedMapStyle(),
   uiTheme: mapStyleToUiTheme(readPersistedMapStyle()),
-  user: {
-    isAuthenticated: true,
-    name: 'Jaimin',
-    email: 'jaimin@example.com',
-    role: 'Analyst',
-  },
+  // ── Seed user state from localStorage on first load ─────────────────
+  user: (() => {
+    const stored = getStoredUser()
+    const token  = getStoredToken()
+    if (stored && token) {
+      return {
+        isAuthenticated: true,
+        name:  stored.name,
+        email: stored.email,
+        role:  stored.role,
+      }
+    }
+    return {
+      isAuthenticated: false,
+      name: '',
+      email: '',
+      role: '',
+    }
+  })(),
   preferences: {
     mapDefaultView: 'street',
     units: 'km',
@@ -239,8 +257,22 @@ export const useDashboardStore = create<DashboardState>((set) => ({
       insightsError: null,
       insightsLoading: false,
     }),
-  setInsightsData: (score, nearby) =>
-    set({ score, nearby, insightsLoading: false, insightsError: null }),
+  setInsightsData: (score, nearby) => {
+    set({ score, nearby, insightsLoading: false, insightsError: null })
+    // Non-blocking: push this analysis to DB history so panels have real data
+    const state = useDashboardStore.getState()
+    if (state.user.isAuthenticated && state.selectedCoordinates) {
+      import('../services/dbService').then(({ pushHistory }) => {
+        pushHistory({
+          lat:   state.selectedCoordinates!.lat,
+          lon:   state.selectedCoordinates!.lng,
+          label: state.selectedLocationLabel ?? '',
+          score: score?.totalScore ?? null,
+        }).catch(() => { /* non-fatal */ })
+      })
+    }
+  },
+
   beginInsightsFetch: () =>
     set({
       insightsLoading: true,
@@ -324,13 +356,15 @@ export const useDashboardStore = create<DashboardState>((set) => ({
     set({
       user: {
         isAuthenticated: true,
-        name: payload.name,
+        name:  payload.name,
         email: payload.email,
-        role: payload.role,
+        role:  payload.role,
       },
     }),
-  logout: () =>
+  logout: () => {
+    clearAuth()
     set({
       user: { isAuthenticated: false, name: '', email: '', role: '' },
-    }),
+    })
+  },
 }))

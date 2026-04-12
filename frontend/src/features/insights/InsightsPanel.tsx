@@ -428,13 +428,39 @@ export function InsightsPanel({ mobile = false }: { mobile?: boolean }) {
 
       {/* Header */}
       <div className="flex items-start justify-between gap-3 relative z-10">
-        <div>
-          <p className="text-[10px] uppercase tracking-wider text-ui-muted font-bold flex items-center gap-1">
-            <MapPin className="h-3 w-3" /> Location
+        <div className="flex-1 min-w-0">
+          {/* Dynamic score-aware label */}
+          <div className="flex items-center gap-1.5 mb-1">
+            <motion.div
+              animate={{ scale: [1, 1.15, 1], opacity: [0.7, 1, 0.7] }}
+              transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                score.totalScore >= 80 ? 'bg-emerald-400' :
+                score.totalScore >= 60 ? 'bg-blue-400' :
+                score.totalScore >= 40 ? 'bg-amber-400' : 'bg-red-400'
+              }`}
+            />
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${
+              score.totalScore >= 80 ? 'text-emerald-400' :
+              score.totalScore >= 60 ? 'text-blue-400' :
+              score.totalScore >= 40 ? 'text-amber-400' : 'text-red-400'
+            }`}>
+              {score.totalScore >= 80 ? '✦ Prime Location' :
+               score.totalScore >= 60 ? '◈ Good Opportunity' :
+               score.totalScore >= 40 ? '◇ Moderate Potential' : '⚠ Low Suitability'}
+            </p>
+          </div>
+          {/* Location name with truncation */}
+          <p className="text-sm font-bold text-ui-text leading-tight truncate">
+            {selectedLocationLabel}
           </p>
-          <p className="text-sm font-semibold text-ui-text mt-1 leading-tight">{selectedLocationLabel}</p>
+          {/* Coordinates badge */}
+          <p className="text-[10px] text-ui-muted mt-0.5 tabular-nums">
+            {selectedCoordinates?.lat.toFixed(4)}, {selectedCoordinates?.lng.toFixed(4)}
+          </p>
         </div>
         <div className="relative shrink-0" ref={moreRef}>
+
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}

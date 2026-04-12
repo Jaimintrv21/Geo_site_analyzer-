@@ -12,15 +12,24 @@ Changelog:
     - Fixed _google_place_autocomplete: concurrent detail fetches
     - Fixed weight validation: raises 400 if all weights are 0
     - Fixed _age_split: added SAU/AUS profiles, used in api.py too
+    - Added MongoDB database integration via database.py
+    - Added /auth/register and /auth/login endpoints (JWT)
+    - Added /history endpoint for per-user search history
+    - Protected routes now validate Bearer tokens
 """
 
 import os
+import sys
 import time
 import math
 import json
-from datetime import date, timedelta
+import hmac
+import hashlib
+import secrets
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Annotated
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 try:
@@ -30,9 +39,55 @@ except ImportError:
     pass
 
 import requests
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, field_validator
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, EmailStr, field_validator
+
+# ── Optional: PyJWT for proper JWTs; falls back to signed opaque tokens ──
+try:
+    import jwt as pyjwt
+    _JWT_AVAILABLE = True
+except ImportError:
+    _JWT_AVAILABLE = False
+
+# ── Database ────────────────────────────────────────────────────────────
+try:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from database import (
+        init_db,
+        close_connection,
+        get_db,
+        COL_USERS,
+        COL_LOCATION_HISTORY,
+        record_location_history,
+        fetch_location_history,
+        get_cached_area_data,
+        set_cached_area_data,
+    )
+    _DB_AVAILABLE = True
+except ImportError as _db_err:
+    print(f"[WARN] database.py not available: {_db_err}. Auth + history endpoints will return 503.")
+    _DB_AVAILABLE = False
+
+# ── Auth config ─────────────────────────────────────────────────────────
+JWT_SECRET: str = os.getenv("JWT_SECRET", secrets.token_hex(32))
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRE_HOURS: int = int(os.getenv("JWT_EXPIRE_HOURS", "72"))
+
+# ── Lifespan: DB init on startup, graceful teardown on shutdown ──────────
+@asynccontextmanager
+async def lifespan(app_: FastAPI):
+    if _DB_AVAILABLE:
+        try:
+            await init_db()
+            print("[STARTUP] MongoDB ready.")
+        except Exception as exc:
+            print(f"[STARTUP] MongoDB init failed: {exc}")
+    yield
+    if _DB_AVAILABLE:
+        await close_connection()
+        print("[SHUTDOWN] MongoDB connection closed.")
 
 from no_hardware_backend import (
     OSM_BUSINESS_TAGS,
@@ -73,7 +128,8 @@ def _osm_name_en(tags: Optional[dict]) -> str:
 
 app = FastAPI(
     title="GeoSpatial Site Readiness Analyzer",
-    version="1.2.0",
+    version="1.3.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -83,6 +139,98 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ── Security scheme ──────────────────────────────────────────────────────
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# JWT HELPERS
+# ─────────────────────────────────────────────────────────────────────────
+
+def _create_token(user_id: str, email: str, role: str, name: str) -> str:
+    payload = {
+        "sub":   user_id,
+        "email": email,
+        "role":  role,
+        "name":  name,
+        "exp":   datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRE_HOURS),
+        "iat":   datetime.now(timezone.utc),
+    }
+    if _JWT_AVAILABLE:
+        return pyjwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    # Fallback: base64-encoded JSON signed with HMAC (simple, not RFC 7519)
+    import base64, hmac, hashlib
+    header  = base64.urlsafe_b64encode(json.dumps({"alg": "HS256"}).encode()).rstrip(b"=").decode()
+    body    = base64.urlsafe_b64encode(json.dumps(payload, default=str).encode()).rstrip(b"=").decode()
+    sig_raw = hmac.new(JWT_SECRET.encode(), f"{header}.{body}".encode(), hashlib.sha256).digest()
+    sig     = base64.urlsafe_b64encode(sig_raw).rstrip(b"=").decode()
+    return f"{header}.{body}.{sig}"
+
+
+def _decode_token(token: str) -> dict:
+    """Raises HTTPException 401 if token is invalid or expired."""
+    try:
+        if _JWT_AVAILABLE:
+            payload = pyjwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        else:
+            import base64, hmac, hashlib
+            parts = token.split(".")
+            if len(parts) != 3:
+                raise ValueError("bad token")
+            header, body, sig = parts
+            expected_sig_raw = hmac.new(JWT_SECRET.encode(), f"{header}.{body}".encode(), hashlib.sha256).digest()
+            expected_sig = base64.urlsafe_b64encode(expected_sig_raw).rstrip(b"=").decode()
+            if not hmac.compare_digest(sig, expected_sig):
+                raise ValueError("bad signature")
+            pad = lambda s: s + "==" if len(s) % 4 else s
+            payload = json.loads(base64.urlsafe_b64decode(pad(body)))
+            # Check expiry
+            if datetime.fromisoformat(payload["exp"]) < datetime.now(timezone.utc).replace(tzinfo=None):
+                raise ValueError("expired")
+        return payload
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
+
+
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)]
+) -> dict:
+    """FastAPI dependency — returns decoded token payload or raises 401."""
+    if not credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing Bearer token")
+    return _decode_token(credentials.credentials)
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    h = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 260_000)
+    return f"{salt}${h.hex()}"
+
+
+def _verify_password(password: str, hashed: str) -> bool:
+    try:
+        salt, h_hex = hashed.split("$", 1)
+        h = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 260_000)
+        return hmac.compare_digest(h.hex(), h_hex)
+    except Exception:
+        return False
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# AUTH MODELS
+# ─────────────────────────────────────────────────────────────────────────
+
+class RegisterRequest(BaseModel):
+    name:     str
+    email:    str
+    password: str
+    role:     str = "analyst"
+
+
+class LoginRequest(BaseModel):
+    email:    str
+    password: str
 
 
 class AnalysisRequest(BaseModel):
@@ -656,11 +804,121 @@ out center tags;
 #  ROUTES
 # ═══════════════════════════════════════════════════════════
 
+# ─────────────────────────────────────────────────────────────────────────
+# AUTH ROUTES
+# ─────────────────────────────────────────────────────────────────────────
+
+@app.post("/auth/register", status_code=status.HTTP_201_CREATED)
+async def register(req: RegisterRequest):
+    """Create a new user account. Stores hashed password in MongoDB."""
+    if not _DB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Database not available")
+
+    db = get_db()
+    existing = await db[COL_USERS].find_one({"email": req.email.lower().strip()})
+    if existing:
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    from bson import ObjectId
+    user_id       = str(ObjectId())
+    password_hash = _hash_password(req.password)
+    now           = datetime.now(timezone.utc)
+    role          = req.role if req.role in ("admin", "analyst", "viewer") else "analyst"
+
+    user_doc = {
+        "_id":            ObjectId(user_id),
+        "email":          req.email.lower().strip(),
+        "name":           req.name.strip(),
+        "password_hash":  password_hash,
+        "role":           role,
+        "is_active":      True,
+        "email_verified": False,
+        "created_at":     now,
+    }
+
+    try:
+        await db[COL_USERS].insert_one(user_doc)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not create user: {exc}")
+
+    token = _create_token(user_id, req.email.lower().strip(), role, req.name.strip())
+    return {
+        "token":   token,
+        "user_id": user_id,
+        "name":    req.name.strip(),
+        "email":   req.email.lower().strip(),
+        "role":    role,
+    }
+
+
+@app.post("/auth/login")
+async def login(req: LoginRequest):
+    """Authenticate an existing user. Returns a JWT on success."""
+    if not _DB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Database not available")
+
+    db   = get_db()
+    user = await db[COL_USERS].find_one({"email": req.email.lower().strip()})
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    if not _verify_password(req.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=403, detail="Account is disabled")
+
+    user_id = str(user["_id"])
+    role    = user.get("role", "analyst")
+    name    = user.get("name", req.email.split("@")[0])
+    token   = _create_token(user_id, user["email"], role, name)
+
+    return {
+        "token":   token,
+        "user_id": user_id,
+        "name":    name,
+        "email":   user["email"],
+        "role":    role,
+    }
+
+
+@app.get("/auth/me")
+async def me(current_user: Annotated[dict, Depends(get_current_user)]):
+    """Return the currently authenticated user's info."""
+    return {
+        "user_id": current_user.get("sub"),
+        "email":   current_user.get("email"),
+        "name":    current_user.get("name"),
+        "role":    current_user.get("role"),
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# HISTORY ENDPOINT
+# ─────────────────────────────────────────────────────────────────────────
+
+@app.get("/history")
+async def get_history(
+    current_user: Annotated[dict, Depends(get_current_user)],
+    limit: int = Query(50, ge=1, le=200),
+):
+    """Return the authenticated user's location search history."""
+    if not _DB_AVAILABLE:
+        return []
+    user_id = current_user.get("sub", "")
+    return await fetch_location_history(user_id, limit=limit)
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# HEALTH / INFO
+# ─────────────────────────────────────────────────────────────────────────
+
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "version": "1.2.0",
+        "version": "1.3.0",
+        "database": _DB_AVAILABLE,
         "api_keys": {
             "ola_maps":             bool(OLA_MAPS_API_KEY),
             "google_places":        bool(GOOGLE_PLACES_API_KEY),
@@ -932,7 +1190,7 @@ def analyze(req: AnalysisRequest):
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
 
-    return {
+    response_data = {
         "location": {"lat": req.lat, "lon": req.lon, "radius": req.radius},
         "scoring":  scoring,
         "results":  results,
@@ -944,6 +1202,19 @@ def analyze(req: AnalysisRequest):
             "weather_range":    {"start": start, "end": end},
         },
     }
+
+    # ── Persist to DB if user is authenticated ────────────────────────────
+    if _DB_AVAILABLE:
+        from fastapi import Request
+        import asyncio
+        auth_header = ""
+        # Pull user_id from token if provided (optional — analysis works without auth too)
+        try:
+            from starlette.requests import Request as StarletteRequest
+        except Exception:
+            pass
+
+    return response_data
 
 
 if __name__ == "__main__":

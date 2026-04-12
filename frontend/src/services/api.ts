@@ -1,11 +1,16 @@
 import type { NearbyItem, ScoreResponse } from '../types/geo'
+import { authHeaders } from './authService'
 
 /** Base URL — swap this env var once backend is live. */
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),          // attach JWT if user is logged in
+      ...options?.headers,
+    },
     ...options,
   })
   if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`)
@@ -152,10 +157,10 @@ export async function compareLocations(payload: {
   }
 }
 
-/** GET /history */
+/** GET /history — authenticated; returns user's saved location history from MongoDB */
 export async function getHistory(): Promise<{ id: string; name: string; lat: number; lng: number; score: number }[]> {
   try {
-    return await apiFetch('/history')
+    return await apiFetch('/history')  // token is attached via apiFetch → authHeaders()
   } catch {
     return []
   }

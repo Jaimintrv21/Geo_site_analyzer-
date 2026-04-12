@@ -1,11 +1,13 @@
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
-  User, Mail, Lock, Eye, EyeOff,
+  User, Mail,
   MapPin, Camera, Check, Trash2, Activity, Shield, Star,
+  BarChart3, TrendingUp, Zap,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useToast } from '../components/ui/Toast'
 import { useDashboardStore } from '../store/dashboardStore'
+import { authHeaders } from '../services/authService'
 
 /* ── Animation presets ──────────────────────────────────────────── */
 const fadeUp = {
@@ -17,7 +19,7 @@ const fadeUp = {
   }),
 }
 
-/* ── Mock data ─────────────────────────────────────────────────── */
+/* ── Mock activity ─────────────────────────────────────────────── */
 const MOCK_ACTIVITY = [
   { id: 'a1', label: 'Exported PDF report — Bopal Hub',   when: '2h ago',    icon: '📄', color: 'from-blue-500/20 to-blue-500/0'    },
   { id: 'a2', label: 'Compared two retail zones',         when: 'Yesterday', icon: '⚖️', color: 'from-orange-500/20 to-orange-500/0' },
@@ -25,11 +27,23 @@ const MOCK_ACTIVITY = [
   { id: 'a4', label: 'Ran analysis on Prahlad Nagar',     when: 'Last week', icon: '📍', color: 'from-emerald-500/20 to-emerald-500/0'},
 ]
 
-const STATS = [
-  { label: 'Analyses',     value: 24, icon: Star     },
-  { label: 'Locations',    value: 8,  icon: MapPin   },
-  { label: 'Reports',      value: 6,  icon: Activity },
-]
+/* ── Animated counter ──────────────────────────────────────────── */
+function AnimatedNumber({ target }: { target: number }) {
+  const [display, setDisplay] = useState(0)
+  useEffect(() => {
+    if (target === 0) { setDisplay(0); return }
+    const duration = 900
+    const start    = performance.now()
+    const frame = (now: number) => {
+      const progress = Math.min((now - start) / duration, 1)
+      const eased    = 1 - Math.pow(1 - progress, 3)
+      setDisplay(Math.round(eased * target))
+      if (progress < 1) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }, [target])
+  return <>{display}</>
+}
 
 /* ── Tiny shared primitives ─────────────────────────────────────── */
 function SectionCard({
@@ -70,9 +84,7 @@ function FieldInput({
   label: string; value: string; onChange: (v: string) => void
   type?: string; placeholder?: string; autoComplete?: string; icon?: typeof User
 }) {
-  const [showPw, setShowPw] = useState(false)
   const [focused, setFocused] = useState(false)
-  const isPassword = type === 'password'
 
   return (
     <div>
@@ -87,7 +99,7 @@ function FieldInput({
       >
         {Icon && <Icon className="h-4 w-4 shrink-0 text-ui-muted" />}
         <input
-          type={isPassword && showPw ? 'text' : type}
+          type={type}
           value={value}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -96,11 +108,6 @@ function FieldInput({
           autoComplete={autoComplete}
           className="min-w-0 flex-1 bg-transparent text-sm text-ui-text outline-none placeholder:text-ui-muted/60"
         />
-        {isPassword && (
-          <button type="button" onClick={() => setShowPw((v) => !v)} className="shrink-0 text-ui-muted transition hover:text-ui-text">
-            {showPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-          </button>
-        )}
       </motion.div>
     </div>
   )
@@ -112,13 +119,36 @@ export function ProfilePage() {
   const history = useDashboardStore((s) => s.history)
   const { toast } = useToast()
 
-  const [name,    setName]    = useState(user.name)
-  const [email,   setEmail]   = useState(user.email)
-  const [curPw,   setCurPw]   = useState('')
-  const [newPw,   setNewPw]   = useState('')
-  const [cfPw,    setCfPw]    = useState('')
-  const [saved,   setSaved]   = useState(false)
-  const [pwSaved, setPwSaved] = useState(false)
+  const [name,  setName]  = useState(user.name)
+  const [email, setEmail] = useState(user.email)
+  const [saved, setSaved] = useState(false)
+
+  /* ── Real DB stats ─────────────────────────────────────────────── */
+  const [stats, setStats] = useState({ analyses: 0, locations: 0, reports: 0 })
+  const [statsLoading, setStatsLoading] = useState(true)
+
+  useEffect(() => {
+    if (!user.isAuthenticated) return
+    setStatsLoading(true)
+
+    // Fetch from backend: GET /history gives us location count & analyses
+    Promise.all([
+      fetch(`${import.meta.env.VITE_API_URL ?? 'http://localhost:8000'}/history?limit=200`, {
+        headers: { ...authHeaders() },
+      }).then(r => r.ok ? r.json() : []).catch(() => []),
+    ]).then(([historyData]) => {
+      const histArr = Array.isArray(historyData) ? historyData : []
+      const uniqueLocations = new Set(
+        histArr.map((h: any) => `${Math.round(h.lat * 100)},${Math.round(h.lng * 100)}`)
+      ).size
+      const reportsCount = histArr.filter((h: any) => h.score && h.score > 0).length
+      setStats({
+        analyses:  histArr.length,
+        locations: uniqueLocations,
+        reports:   reportsCount,
+      })
+    }).finally(() => setStatsLoading(false))
+  }, [user.isAuthenticated])
 
   if (!user.isAuthenticated) {
     return (
@@ -136,13 +166,11 @@ export function ProfilePage() {
     setTimeout(() => setSaved(false), 2200)
   }
 
-  const handleUpdatePw = () => {
-    if (!curPw || !newPw || newPw !== cfPw) { toast('Check passwords and try again.'); return }
-    setCurPw(''); setNewPw(''); setCfPw('')
-    setPwSaved(true)
-    toast('✓ Password updated')
-    setTimeout(() => setPwSaved(false), 2200)
-  }
+  const STAT_DEFS = [
+    { label: 'Analyses',  value: stats.analyses,  icon: BarChart3,  color: 'from-blue-500/20 to-indigo-500/20',   ring: 'ring-blue-500/30'   },
+    { label: 'Locations', value: stats.locations,  icon: MapPin,     color: 'from-emerald-500/20 to-teal-500/20', ring: 'ring-emerald-500/30' },
+    { label: 'Reports',   value: stats.reports,    icon: Activity,   color: 'from-purple-500/20 to-violet-500/20', ring: 'ring-purple-500/30'  },
+  ]
 
   return (
     <div className="space-y-5">
@@ -218,18 +246,31 @@ export function ProfilePage() {
             </motion.span>
           </div>
 
-          {/* Stats */}
+          {/* ── Stats — real data from DB ─── */}
           <div className="flex gap-3 sm:gap-4">
-            {STATS.map(({ label, value, icon: Icon }, i) => (
+            {STAT_DEFS.map(({ label, value, icon: Icon, color, ring }, i) => (
               <motion.div
                 key={label}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0, y: 12, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{ delay: 0.2 + i * 0.08, duration: 0.4 }}
-                className="flex flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-center"
+                className={`relative flex flex-col items-center gap-1 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br ${color} px-3 py-2.5 text-center ring-1 ${ring}`}
               >
+                {/* tiny shimmer while loading */}
+                <AnimatePresence>
+                  {statsLoading && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute inset-0 animate-pulse bg-white/5 rounded-xl"
+                    />
+                  )}
+                </AnimatePresence>
                 <Icon className="h-3.5 w-3.5 text-ui-accent" />
-                <span className="text-lg font-bold tabular-nums text-ui-text">{value}</span>
+                <span className="text-lg font-bold tabular-nums text-ui-text">
+                  {statsLoading ? '—' : <AnimatedNumber target={value} />}
+                </span>
                 <span className="text-[10px] text-ui-muted">{label}</span>
               </motion.div>
             ))}
@@ -256,37 +297,8 @@ export function ProfilePage() {
         </div>
       </SectionCard>
 
-      {/* ── SECTION 2: Security ────────────────────────── */}
-      <SectionCard icon={Lock} title="Account Security" subtitle="Keep your account protected" delay={2}>
-        <div className="space-y-3">
-          <FieldInput label="Current Password" value={curPw} onChange={setCurPw} type="password" placeholder="Enter current password" autoComplete="current-password" icon={Lock} />
-          <FieldInput label="New Password"     value={newPw} onChange={setNewPw} type="password" placeholder="Min. 8 characters"     autoComplete="new-password"     icon={Lock} />
-          <FieldInput label="Confirm Password" value={cfPw}  onChange={setCfPw}  type="password" placeholder="Re-enter new password" autoComplete="new-password"     icon={Lock} />
-          {newPw && cfPw && newPw !== cfPw && (
-            <motion.p
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="text-[11px] font-medium text-red-400"
-            >
-              ⚠ Passwords don't match
-            </motion.p>
-          )}
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={handleUpdatePw}
-            className={`flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition-all duration-200 ${
-              pwSaved ? 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30' : 'btn-secondary'
-            }`}
-          >
-            {pwSaved ? <><Check className="h-3.5 w-3.5" /> Updated!</> : 'Update Password'}
-          </motion.button>
-        </div>
-      </SectionCard>
-
-      {/* ── SECTION 3: Activity ────────────────────────── */}
-      <SectionCard icon={Activity} title="Recent Activity" subtitle="Your last actions on the platform" delay={3}>
+      {/* ── SECTION 2: Activity ────────────────────────── */}
+      <SectionCard icon={Activity} title="Recent Activity" subtitle="Your last actions on the platform" delay={2}>
         <ul className="space-y-2">
           {MOCK_ACTIVITY.map((row, i) => (
             <motion.li
@@ -305,8 +317,8 @@ export function ProfilePage() {
         </ul>
       </SectionCard>
 
-      {/* ── SECTION 4: Saved Locations ─────────────────── */}
-      <SectionCard icon={MapPin} title="Saved Locations" subtitle="Locations from your analysis history" delay={4}>
+      {/* ── SECTION 3: Saved Locations ─────────────────── */}
+      <SectionCard icon={MapPin} title="Saved Locations" subtitle="Locations from your analysis history" delay={3}>
         {history.length === 0 ? (
           <p className="py-4 text-center text-xs text-ui-muted">No saved locations yet. Run an analysis to get started.</p>
         ) : (

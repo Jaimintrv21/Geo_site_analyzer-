@@ -81,29 +81,8 @@ function SliderRow({
   )
 }
 
-function NumberInput({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: number
-  onChange: (v: number) => void
-}) {
-  return (
-    <div>
-      <label className="mb-1 block text-xs text-ui-text">{label}</label>
-      <input
-        type="number"
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full rounded-xl border border-[color:var(--border)] bg-ui-glass/50 px-3 py-1.5 text-xs text-ui-text outline-none transition focus:border-ui-accent focus:ring-2 focus:ring-[color:var(--accent)]/20"
-      />
-    </div>
-  )
-}
 
-// ── Layer config ───────────────────────────────────────────────────────────
+
 
 const LAYER_DEFS: { key: string; label: string; color: string }[] = [
   { key: 'Density',     label: 'Population Heatmap', color: 'bg-blue-400' },
@@ -230,18 +209,6 @@ export const ControlsPanel = memo(function ControlsPanel() {
         </button>
         {filtersExpanded && (
           <div className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2">
-              <NumberInput
-                label="Min Population"
-                value={geoFilters.minPopulation}
-                onChange={(v) => setGeoFilter('minPopulation', v)}
-              />
-              <NumberInput
-                label="Max Competitors"
-                value={geoFilters.maxCompetitors}
-                onChange={(v) => setGeoFilter('maxCompetitors', v)}
-              />
-            </div>
             <div className="rounded-xl border border-ui-border bg-ui-glass/40 px-3 py-2.5">
               <SliderRow
                 label="Distance Threshold"
@@ -268,6 +235,7 @@ export const ControlsPanel = memo(function ControlsPanel() {
             </div>
           </div>
         )}
+
       </div>
 
       <Divider />

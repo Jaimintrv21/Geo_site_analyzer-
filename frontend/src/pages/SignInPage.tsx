@@ -1,7 +1,8 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthShell } from '../features/auth/AuthShell'
+import { authLogin } from '../services/authService'
 import { useDashboardStore } from '../store/dashboardStore'
 
 const GoogleIcon = () => (
@@ -13,15 +14,24 @@ const GoogleIcon = () => (
   </svg>
 )
 
-type LocState = { status: 'idle' } | { status: 'asking' } | { status: 'granted'; lat: number; lng: number; label: string } | { status: 'denied' }
+type LocState =
+  | { status: 'idle' }
+  | { status: 'asking' }
+  | { status: 'granted'; lat: number; lng: number; label: string }
+  | { status: 'denied' }
 
 export function SignInPage() {
-  const login = useDashboardStore((s) => s.login)
+  const login              = useDashboardStore((s) => s.login)
   const setSelectedLocation = useDashboardStore((s) => s.setSelectedLocation)
-  const navigate = useNavigate()
+  const navigate           = useNavigate()
+  const location           = useLocation()
   const [showPw, setShowPw] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [loc, setLoc] = useState<LocState>({ status: 'idle' })
+  const [busy,   setBusy]   = useState(false)
+  const [error,  setError]  = useState<string | null>(null)
+  const [loc,    setLoc]    = useState<LocState>({ status: 'idle' })
+
+  // Redirect back to the page the user was trying to reach (from ProtectedRoute)
+  const from: string = (location.state as any)?.from ?? '/'
 
   const askLocation = () => {
     if (!navigator.geolocation) { setLoc({ status: 'denied' }); return }
@@ -41,15 +51,23 @@ export function SignInPage() {
     )
   }
 
-  const onSignIn = (e: FormEvent<HTMLFormElement>) => {
+  const onSignIn = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setBusy(true)
-    const fd = new FormData(e.currentTarget)
-    const email = String(fd.get('email') ?? '')
-    const local = email.split('@')[0] || 'User'
-    login({ name: local.charAt(0).toUpperCase() + local.slice(1), email: email || 'user@example.com', role: 'Analyst' })
-    if (loc.status === 'granted') setSelectedLocation({ lat: loc.lat, lng: loc.lng }, loc.label)
-    setTimeout(() => navigate('/'), 600)
+    setError(null)
+    const fd       = new FormData(e.currentTarget)
+    const email    = String(fd.get('email')    ?? '').trim()
+    const password = String(fd.get('password') ?? '')
+
+    try {
+      const res = await authLogin({ email, password })
+      login({ name: res.name, email: res.email, role: res.role })
+      if (loc.status === 'granted') setSelectedLocation({ lat: loc.lat, lng: loc.lng }, loc.label)
+      navigate(from, { replace: true })
+    } catch (err: any) {
+      setError(err?.message ?? 'Login failed. Please check your credentials.')
+      setBusy(false)
+    }
   }
 
   return (
@@ -100,6 +118,17 @@ export function SignInPage() {
         {loc.status === 'denied' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 12, background: 'rgba(239,68,68,0.07)', border: '1px solid rgba(239,68,68,0.18)', marginBottom: 20 }}>
             <span style={{ fontSize: 12, color: '#f87171' }}>Location denied — default view will be used.</span>
+          </div>
+        )}
+
+        {/* ── Error Banner ─────────────────────────────────────── */}
+        {error && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 8,
+            padding: '11px 14px', borderRadius: 12, marginBottom: 16,
+            background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)',
+          }}>
+            <span style={{ fontSize: 13, color: '#f87171' }}>⚠ {error}</span>
           </div>
         )}
 

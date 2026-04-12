@@ -2,6 +2,8 @@ import { Eye, EyeOff } from 'lucide-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AuthShell } from '../features/auth/AuthShell'
+import { authRegister } from '../services/authService'
+import { useDashboardStore } from '../store/dashboardStore'
 import { getPasswordStrength } from '../utils/passwordStrength'
 
 const STRENGTH: Record<string, { label: string; color: string; w: string }> = {
@@ -13,7 +15,8 @@ const STRENGTH: Record<string, { label: string; color: string; w: string }> = {
 type LocState = { status: 'idle' } | { status: 'asking' } | { status: 'granted'; lat: number; lng: number; label: string } | { status: 'denied' }
 
 export default function Signup() {
-  const navigate = useNavigate()
+  const login              = useDashboardStore((s) => s.login)
+  const navigate           = useNavigate()
   const [name,     setName]     = useState('')
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
@@ -21,6 +24,7 @@ export default function Signup() {
   const [showPw,   setShowPw]   = useState(false)
   const [showCf,   setShowCf]   = useState(false)
   const [busy,     setBusy]     = useState(false)
+  const [error,    setError]    = useState<string | null>(null)
   const [loc,      setLoc]      = useState<LocState>({ status: 'idle' })
 
   const strength = useMemo(() => getPasswordStrength(password), [password])
@@ -45,11 +49,19 @@ export default function Signup() {
     )
   }
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (mismatch) return
     setBusy(true)
-    setTimeout(() => navigate('/login'), 650)
+    setError(null)
+    try {
+      const res = await authRegister({ name, email, password })
+      login({ name: res.name, email: res.email, role: res.role })
+      navigate('/', { replace: true })
+    } catch (err: any) {
+      setError(err?.message ?? 'Registration failed. Please try again.')
+      setBusy(false)
+    }
   }
 
   return (
@@ -99,6 +111,17 @@ export default function Signup() {
         {loc.status === 'denied' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 12, background: 'rgba(239,68,68,0.07)', border: '1px solid rgba(239,68,68,0.18)', marginBottom: 20 }}>
             <span style={{ fontSize: 12, color: '#f87171' }}>Location denied — default view will be used.</span>
+          </div>
+        )}
+
+        {/* ── Error Banner ─────────────────────────────────── */}
+        {error && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 8,
+            padding: '11px 14px', borderRadius: 12, marginBottom: 16,
+            background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)',
+          }}>
+            <span style={{ fontSize: 13, color: '#f87171' }}>⚠ {error}</span>
           </div>
         )}
 
